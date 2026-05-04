@@ -3,8 +3,13 @@ import json
 import os
 import uuid
 import frontmatter
-from PySide6.QtWidgets import (QApplication, QMainWindow, QTreeView, QVBoxLayout, 
-                             QWidget, QPushButton, QHBoxLayout, QInputDialog, QMessageBox, QToolTip, QLabel, QSpinBox, QHeaderView, QListWidget, QListWidgetItem, QStyledItemDelegate)
+from PySide6.QtWidgets import (
+    QApplication, QMainWindow, QTreeView, QVBoxLayout, 
+    QWidget, QPushButton, QHBoxLayout, QInputDialog, 
+    QMessageBox, QToolTip, QLabel, QSpinBox, QHeaderView, 
+    QListWidget, QListWidgetItem, QStyledItemDelegate, QStyleOptionViewItem, 
+    QTextEdit
+)
 from PySide6.QtGui import QStandardItemModel, QStandardItem, QCursor, QPainter, QFont
 from PySide6.QtCore import Qt, QPoint, QModelIndex, QTimer, QSize, QRect, QEvent
 
@@ -24,10 +29,9 @@ class StarDelegate(QStyledItemDelegate):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.star_size = 16
-        self.star_icon_path = os.path.join(os.path.dirname(__file__), "star_icon.png") # 星アイコンのパス
 
     def paint(self, painter, option, index):
-        if index.column() == 3: # Progressカラム
+        if index.column() == 3: 
             progress = index.data(Qt.DisplayRole)
             if progress is None or not str(progress).isdigit():
                 super().paint(painter, option, index) 
@@ -37,32 +41,29 @@ class StarDelegate(QStyledItemDelegate):
             painter.save()
             painter.setRenderHint(QPainter.Antialiasing)
             
-            # アイテムの領域内で中央揃えにする
-            x_offset = option.rect.x() + (option.rect.width() - (5 * self.star_size)) / 2 # 中央寄せの計算
+            x_offset = option.rect.x() + (option.rect.width() - (5 * self.star_size)) / 2 
             y_offset = option.rect.y() + (option.rect.height() - self.star_size) / 2
 
             for i in range(5):
-                star_rect = QRect(x_offset + i * self.star_size, y_offset, self.star_size, self.star_size)
+                star_rect = QRect(int(x_offset + i * self.star_size), int(y_offset), int(self.star_size), int(self.star_size))
                 if i < progress:
-                    painter.setBrush(Qt.yellow) # 塗られた星
+                    painter.setBrush(Qt.yellow) 
                 else:
-                    painter.setBrush(Qt.NoBrush) # 塗られていない星
-                painter.setPen(Qt.black) # 枠線
-                # 本物の星アイコンがあれば、ここに描画ロジックを追加
-                painter.drawRect(star_rect) # 仮に四角で星を表現
+                    painter.setBrush(Qt.NoBrush) 
+                painter.setPen(Qt.black) 
+                painter.drawRect(star_rect) 
             painter.restore()
         else:
             super().paint(painter, option, index)
 
     def sizeHint(self, option, index):
         if index.column() == 3:
-            return QSize(5 * self.star_size + 10, self.star_size + 4) # 5つの星+余白
+            return QSize(5 * self.star_size + 10, self.star_size + 4) 
         return super().sizeHint(option, index)
     
     def editorEvent(self, event, model, option, index):
-        if event.type() == QEvent.MouseButtonPress and index.column() == 3: # Progressカラム
+        if event.type() == QEvent.MouseButtonPress and index.column() == 3: 
             x_pos = event.position().x() - option.rect.x()
-            # 中央寄せを考慮したクリック位置の計算
             x_offset = (option.rect.width() - (5 * self.star_size)) / 2
             click_pos_in_stars = x_pos - x_offset
             
@@ -85,7 +86,7 @@ class FLTMainWindow(QMainWindow):
         self.total_session_time = 0 
         self.current_task_id = None
         self.is_paused = False
-        self.inbox_items = [] # Inbox用リスト
+        self.inbox_items = [] 
 
         self.setup_ui()
         self.load_config()
@@ -111,22 +112,18 @@ class FLTMainWindow(QMainWindow):
         self.tree_view.entered.connect(self.on_item_entered)
         self.tree_view.clicked.connect(self.on_item_clicked)
         
-        # 進捗度を星で表示・入力するためのデリゲートを設定
         self.star_delegate = StarDelegate(self.tree_view)
         self.tree_view.setItemDelegateForColumn(3, self.star_delegate)
 
-        # カラムの幅調整 (初期は右寄せ、かつ手動リサイズ可能)
         header = self.tree_view.header()
         header.setSectionResizeMode(QHeaderView.Interactive) 
         header.setStretchLastSection(False)
         
-        # 初期幅の設定
         self.tree_view.setColumnWidth(0, 600) 
         self.tree_view.setColumnWidth(1, 70)  
         self.tree_view.setColumnWidth(2, 70)  
         self.tree_view.setColumnWidth(3, 100)  
 
-        # データ変更を検知
         self.model.dataChanged.connect(self.on_model_data_changed)
         self.model.rowsInserted.connect(self.save_config)
         self.model.rowsRemoved.connect(self.save_config)
@@ -146,12 +143,20 @@ class FLTMainWindow(QMainWindow):
         left_layout.addLayout(btn_layout)
         main_layout.addWidget(left_widget, 3)
 
-        # Right: Timer & Details
-        right_widget = QWidget()
-        right_layout = QVBoxLayout(right_widget)
+        # Right: Task Details
+        right_panel_layout = QVBoxLayout()
+
         self.task_title_label = QLabel("Select a task")
         self.task_title_label.setStyleSheet("font-size: 18px; font-weight: bold;")
-        right_layout.addWidget(self.task_title_label)
+        right_panel_layout.addWidget(self.task_title_label)
+
+        self.info_label = QLabel("Details will appear here")
+        right_panel_layout.addWidget(self.info_label)
+
+        self.markdown_editor = QTextEdit()
+        self.markdown_editor.setPlaceholderText("Markdown形式でタスクの詳細を記述してください...")
+        self.markdown_editor.textChanged.connect(self.save_markdown_content)
+        right_panel_layout.addWidget(self.markdown_editor)
 
         # Timer Settings
         timer_set_layout = QHBoxLayout()
@@ -163,12 +168,12 @@ class FLTMainWindow(QMainWindow):
         self.break_spin = QSpinBox()
         self.break_spin.setRange(1, 60); self.break_spin.setValue(5)
         timer_set_layout.addWidget(self.break_spin)
-        right_layout.addLayout(timer_set_layout)
+        right_panel_layout.addLayout(timer_set_layout)
 
         self.timer_label = QLabel("00:00")
         self.timer_label.setAlignment(Qt.AlignCenter)
         self.timer_label.setStyleSheet("font-size: 64px; font-family: monospace; color: #E74C3C;")
-        right_layout.addWidget(self.timer_label)
+        right_panel_layout.addWidget(self.timer_label)
 
         controls = QHBoxLayout()
         self.start_f_btn = QPushButton("Focus")
@@ -180,17 +185,14 @@ class FLTMainWindow(QMainWindow):
         self.stop_btn = QPushButton("Stop")
         self.stop_btn.clicked.connect(self.stop_timer_with_dialog)
         controls.addWidget(self.stop_btn)
-        right_layout.addLayout(controls)
-
-        self.info_label = QLabel("Details will appear here")
-        right_layout.addWidget(self.info_label)
+        right_panel_layout.addLayout(controls)
 
         # Inbox
         inbox_layout = QVBoxLayout()
         inbox_layout.addWidget(QLabel("<h3>Inbox</h3>"))
         self.inbox_list = QListWidget()
         self.inbox_list.setDragDropMode(QListWidget.InternalMove)
-        self.inbox_list.itemDoubleClicked.connect(self.move_inbox_item_to_tree)
+        self.inbox_list.itemDoubleClicked.connect(self.move_inbox_item_to_tree_item)
         inbox_layout.addWidget(self.inbox_list)
 
         inbox_btn_layout = QHBoxLayout()
@@ -201,121 +203,59 @@ class FLTMainWindow(QMainWindow):
         self.delete_inbox_btn.clicked.connect(self.delete_inbox_item)
         inbox_btn_layout.addWidget(self.delete_inbox_btn)
         inbox_layout.addLayout(inbox_btn_layout)
+        right_panel_layout.addLayout(inbox_layout)
 
-        right_layout.addLayout(inbox_layout)
-
-        # PDF Export
         pdf_btn = QPushButton("Export Report (PDF)")
         pdf_btn.clicked.connect(self.export_pdf_report)
-        right_layout.addWidget(pdf_btn)
+        right_panel_layout.addWidget(pdf_btn)
         
-        right_layout.addStretch()
-        main_layout.addWidget(right_widget, 1)
-
-    def add_to_inbox(self):
-        text, ok = QInputDialog.getText(self, "Add to Inbox", "Inbox Item Name:")
-        if ok and text:
-            self.inbox_items.append(text)
-            self.save_inbox()
-            self.load_inbox()
-
-    def delete_inbox_item(self):
-        selected_item = self.inbox_list.currentItem()
-        if selected_item:
-            row = self.inbox_list.currentRow()
-            del self.inbox_items[row]
-            self.save_inbox()
-            self.load_inbox()
-
-    def move_inbox_item_to_tree(self, item):
-        text = item.text()
-        reply = QMessageBox.question(self, "Move to Tree", f"Move \'{text}\' to main tree?",
-                                   QMessageBox.Yes | QMessageBox.No)
-        if reply == QMessageBox.Yes:
-            self.add_node(is_root=True, node_name=text) 
-            self.delete_inbox_item() 
-
-    def load_inbox(self):
-        self.inbox_list.clear()
-        if os.path.exists("inbox_config.json"):
-            with open("inbox_config.json", "r", encoding="utf-8") as f:
-                try:
-                    self.inbox_items = json.load(f)
-                    for item_text in self.inbox_items:
-                        self.inbox_list.addItem(item_text)
-                except json.JSONDecodeError:
-                    self.inbox_items = []
-        else:
-            self.inbox_items = []
-
-    def save_inbox(self):
-        with open("inbox_config.json", "w", encoding="utf-8") as f:
-            json.dump(self.inbox_items, f, indent=4, ensure_ascii=False)
-
-    def export_pdf_report(self):
-        report_name, ok = QInputDialog.getText(self, "PDFレポート名", "レポートファイル名 (例: report_daily.pdf):")
-        if not ok or not report_name:
-            report_name = "report.pdf"
-        elif not report_name.endswith(".pdf"):
-            report_name += ".pdf"
-
-        doc = SimpleDocTemplate(report_name, pagesize=letter)
-        styles = getSampleStyleSheet()
-        styles["Normal"].fontName = JAPANESE_FONT_NAME
-        styles["h1"].fontName = JAPANESE_FONT_NAME
-        styles["h2"].fontName = JAPANESE_FONT_NAME
-
-        story = []
-
-        story.append(Paragraph("タスクレポート - " + datetime.now().strftime("%Y年%m月%d日"), styles["h1"]))
-        story.append(Spacer(1, 0.2 * 100))
-
-        completed_tasks = self.get_completed_tasks(self.model.invisibleRootItem())
-
-        if not completed_tasks:
-            story.append(Paragraph("完了したタスクはありませんでした。", styles["Normal"]))
-        else:
-            total_actual_time = 0
-            for task in completed_tasks:
-                story.append(Paragraph(f"- <b>{task["name"]}</b> (実績: {task["actual"]}分, 進捗: {task["progress"]}段階)", styles["Normal"]))
-                total_actual_time += task["actual"]
-            story.append(Spacer(1, 0.2 * 100))
-            story.append(Paragraph(f"<b>合計実績時間: {total_actual_time} 分</b>", styles["h2"]))
-
-        try:
-            doc.build(story)
-            QMessageBox.information(self, "PDF出力", f"レポートを {report_name} に出力しました。")
-        except Exception as e:
-            QMessageBox.critical(self, "PDF出力エラー", f"PDF出力中にエラーが発生しました: {e}")
-
-    def get_completed_tasks(self, parent_item):
-        tasks = []
-        for i in range(parent_item.rowCount()):
-            name_item = parent_item.child(i, 0)
-            node_id = name_item.data(Qt.UserRole)
-            
-            if node_id:
-                filepath = os.path.join("notes", f"{node_id}.md")
-                if os.path.exists(filepath):
-                    post = frontmatter.load(filepath)
-                    progress = int(post.metadata.get("progress", 1))
-                    actual_time = int(post.metadata.get("actual", 0))
-                    
-                    if progress == 5:
-                        tasks.append({"name": name_item.text(), "actual": actual_time, "progress": progress})
-
-            if name_item.hasChildren():
-                tasks.extend(self.get_completed_tasks(name_item))
-        return tasks
+        right_panel_layout.addStretch()
+        main_layout.addLayout(right_panel_layout, 2)
 
     def on_item_clicked(self, index):
-        if not index.isValid(): return
+        if not index.isValid(): 
+            self.current_task_id = None
+            self.task_title_label.setText("Select a task")
+            self.info_label.setText("Details will appear here")
+            self.markdown_editor.clear()
+            return
+        
         row = index.row()
         parent = index.parent()
         name_index = self.model.index(row, 0, parent)
         item = self.model.itemFromIndex(name_index)
         self.current_task_id = item.data(Qt.UserRole)
         self.task_title_label.setText(item.text())
+        self.load_markdown_content(self.current_task_id)
+        self.update_info_display()
+
+    def load_markdown_content(self, node_id):
+        self.markdown_editor.blockSignals(True)
+        filepath = os.path.join("notes", f"{node_id}.md")
+        if os.path.exists(filepath):
+            with open(filepath, "r", encoding="utf-8") as f:
+                post = frontmatter.load(f)
+                self.markdown_editor.setText(post.content)
+        else:
+            self.markdown_editor.clear()
+        self.markdown_editor.blockSignals(False)
+
+    def save_markdown_content(self):
+        if not self.current_task_id or self.markdown_editor.signalsBlocked():
+            return
+        
+        filepath = os.path.join("notes", f"{self.current_task_id}.md")
+        if os.path.exists(filepath):
+            with open(filepath, "r", encoding="utf-8") as f:
+                post = frontmatter.load(f)
+        else:
+            post = frontmatter.Post(content="", handler=frontmatter.YAMLHandler())
+            post.metadata = {'title': self.task_title_label.text(), 'id': self.current_task_id, 'estimated': 25, 'actual': 0, 'progress': 1, 'status': 'todo'}
+
+        post.content = self.markdown_editor.toPlainText()
+        with open(filepath, "w", encoding="utf-8") as f:
+            f.write(frontmatter.dumps(post))
+        
         self.update_info_display()
 
     def update_info_display(self):
@@ -323,7 +263,7 @@ class FLTMainWindow(QMainWindow):
         filepath = os.path.join("notes", f"{self.current_task_id}.md")
         if os.path.exists(filepath):
             post = frontmatter.load(filepath)
-            self.info_label.setText(f"Est: {post.metadata.get("estimated")} / Act: {post.metadata.get("actual")} / Prog: {post.metadata.get("progress")}")
+            self.info_label.setText(f"Est: {post.metadata.get('estimated')} / Act: {post.metadata.get('actual')} / Prog: {post.metadata.get('progress')}")
 
     def on_model_data_changed(self, top_left, bottom_right, roles):
         if Qt.EditRole not in roles and Qt.DisplayRole not in roles: return
@@ -337,21 +277,26 @@ class FLTMainWindow(QMainWindow):
         filepath = os.path.join("notes", f"{node_id}.md")
         if os.path.exists(filepath):
             post = frontmatter.load(filepath)
-            if col == 0: name_item.setText(str(new_val))
-            elif col == 1: post.metadata["estimated"] = int(new_val) 
-            elif col == 2: post.metadata["actual"] = int(new_val)   
-            elif col == 3: post.metadata["progress"] = int(new_val) 
+            if col == 0: 
+                name_item.setText(str(new_val))
+                post.metadata["title"] = str(new_val)
+            elif col == 1: post.metadata["estimated"] = int(new_val) if str(new_val).isdigit() else new_val
+            elif col == 2: post.metadata["actual"] = int(new_val) if str(new_val).isdigit() else new_val
+            elif col == 3: post.metadata["progress"] = int(new_val) if str(new_val).isdigit() else new_val
             with open(filepath, "w", encoding="utf-8") as f:
                 f.write(frontmatter.dumps(post))
         self.save_config() 
 
     def start_focus(self):
-        if not self.current_task_id: return
+        if not self.current_task_id:
+            QMessageBox.warning(self, "Warning", "Select a task first.")
+            return
         self.total_session_time = self.focus_spin.value() * 60
         self.remaining_time = self.total_session_time
         self.timer.start(1000)
 
     def toggle_pause(self):
+        if not self.timer.isActive() and not self.is_paused: return
         if self.is_paused:
             self.timer.start(1000); self.is_paused = False; self.pause_btn.setText("Pause")
         else:
@@ -359,9 +304,11 @@ class FLTMainWindow(QMainWindow):
 
     def stop_timer_with_dialog(self):
         self.timer.stop()
+        self.is_paused = False
+        self.pause_btn.setText("Pause")
         elapsed = (self.total_session_time - self.remaining_time) // 60
         if elapsed > 0 and self.current_task_id:
-            if QMessageBox.question(self, "Save", f"Save {elapsed}m?", QMessageBox.Yes|QMessageBox.No) == QMessageBox.Yes:
+            if QMessageBox.question(self, "Save Progress", f"Save {elapsed}m?", QMessageBox.Yes|QMessageBox.No) == QMessageBox.Yes:
                 self.add_actual_time(self.current_task_id, elapsed)
         self.remaining_time = 0; self.update_timer_label()
 
@@ -370,7 +317,10 @@ class FLTMainWindow(QMainWindow):
             self.remaining_time -= 1; self.update_timer_label()
         else:
             self.timer.stop()
-            if self.current_task_id: self.add_actual_time(self.current_task_id, self.total_session_time // 60)
+            if self.current_task_id:
+                self.add_actual_time(self.current_task_id, self.total_session_time // 60)
+            self.is_paused = False
+            QMessageBox.information(self, "Done", "Focus session finished.")
 
     def update_timer_label(self):
         m, s = divmod(self.remaining_time, 60)
@@ -384,27 +334,33 @@ class FLTMainWindow(QMainWindow):
             with open(filepath, "w", encoding="utf-8") as f:
                 f.write(frontmatter.dumps(post))
             self.load_config()
+            self.update_info_display()
 
     def on_item_entered(self, index):
-        if not index.isValid(): return
+        if not index.isValid(): 
+            QToolTip.hideText()
+            return
         row_index = self.model.index(index.row(), 0, index.parent())
         item = self.model.itemFromIndex(row_index)
-        preview = self.get_markdown_preview(item.data(Qt.UserRole))
-        QToolTip.showText(QCursor.pos(), preview, self.tree_view)
+        node_id = item.data(Qt.UserRole)
+        if node_id:
+            preview = self.get_markdown_preview(node_id)
+            QToolTip.showText(QCursor.pos(), preview, self.tree_view)
 
     def get_markdown_preview(self, node_id):
         filepath = os.path.join("notes", f"{node_id}.md")
         if os.path.exists(filepath):
             try:
                 post = frontmatter.load(filepath)
-                lines = post.content.strip().split("\n")
-                return "\n".join(lines[:5]) + ("\n..." if len(lines)>5 else "")
+                content_lines = [line for line in post.content.strip().split("\n") if line.strip() and not line.strip().startswith("#")]
+                preview = "\n".join(content_lines[:5])
+                return preview + ("\n..." if len(content_lines) > 5 else "")
             except: return "(Error)"
         return "(No file)"
 
     def add_node(self, is_root=False, node_name=None):
         if node_name is None:
-            text, ok = QInputDialog.getText(self, "Add", "Name:")
+            text, ok = QInputDialog.getText(self, "Add Node", "Name:")
         else:
             text, ok = node_name, True
 
@@ -413,9 +369,10 @@ class FLTMainWindow(QMainWindow):
             parent_item = self.model.itemFromIndex(parent_index) if parent_index.isValid() else self.model.invisibleRootItem()
             node_id = str(uuid.uuid4())
             name_item = QStandardItem(text); name_item.setData(node_id, Qt.UserRole)
-            est_item = QStandardItem("25")
-            act_item = QStandardItem("0")
-            prog_item = QStandardItem("1")
+            name_item.setFlags(name_item.flags() | Qt.ItemIsEditable)
+            est_item = QStandardItem("25"); est_item.setFlags(est_item.flags() | Qt.ItemIsEditable)
+            act_item = QStandardItem("0"); act_item.setFlags(act_item.flags() | Qt.ItemIsEditable)
+            prog_item = QStandardItem("1"); prog_item.setFlags(prog_item.flags() | Qt.ItemIsEditable)
             parent_item.appendRow([name_item, est_item, act_item, prog_item])
             self.create_markdown(node_id, text)
             if parent_index.isValid(): self.tree_view.setExpanded(parent_index, True)
@@ -434,16 +391,69 @@ class FLTMainWindow(QMainWindow):
         filepath = os.path.join("notes", f"{node_id}.md")
         if not os.path.exists(filepath):
             with open(filepath, "w", encoding="utf-8") as f:
-                f.write(f"---\ntitle: {title}\nid: {node_id}\nestimated: 25\nactual: 0\nprogress: 1\nstatus: todo\n---\n\n# {title}\n")
+                f.write(f"---\ntitle: {title}\nid: {node_id}\nestimated: 25\nactual: 0\nprogress: 1\nstatus: todo\n---\n\n# {title}\n\n目的:\n背景:\n結果:\n結論:\n今後のアクション:\n")
+
+    def add_to_inbox(self):
+        text, ok = QInputDialog.getText(self, "Add to Inbox", "Name:")
+        if ok and text:
+            self.inbox_items.append(text); self.save_inbox(); self.load_inbox()
+
+    def delete_inbox_item(self):
+        row = self.inbox_list.currentRow()
+        if row >= 0:
+            del self.inbox_items[row]; self.save_inbox(); self.load_inbox()
+
+    def move_inbox_item_to_tree_item(self, item):
+        self.add_node(is_root=True, node_name=item.text())
+        self.delete_inbox_item()
+
+    def load_inbox(self):
+        self.inbox_list.clear()
+        if os.path.exists("inbox_config.json"):
+            with open("inbox_config.json", "r", encoding="utf-8") as f:
+                try: self.inbox_items = json.load(f)
+                except: self.inbox_items = []
+            for it in self.inbox_items: self.inbox_list.addItem(it)
+
+    def save_inbox(self):
+        with open("inbox_config.json", "w", encoding="utf-8") as f:
+            json.dump(self.inbox_items, f, indent=4, ensure_ascii=False)
+
+    def export_pdf_report(self):
+        name, ok = QInputDialog.getText(self, "Report Name", "File Name:", text="report.pdf")
+        if not ok or not name: return
+        if not name.endswith(".pdf"): name += ".pdf"
+        doc = SimpleDocTemplate(name, pagesize=letter)
+        styles = getSampleStyleSheet()
+        styles["Normal"].fontName = JAPANESE_FONT_NAME
+        styles["h1"].fontName = JAPANESE_FONT_NAME
+        story = [Paragraph("Task Report", styles["h1"])]
+        completed = self.get_completed_tasks(self.model.invisibleRootItem())
+        for t in completed: story.append(Paragraph(f"- {t['name']} ({t['actual']}m)", styles["Normal"]))
+        try:
+            doc.build(story)
+            QMessageBox.information(self, "PDF Export", f"Saved to {name}")
+        except Exception as e: QMessageBox.critical(self, "Error", str(e))
+
+    def get_completed_tasks(self, parent_item):
+        tasks = []
+        for i in range(parent_item.rowCount()):
+            name_item = parent_item.child(i, 0)
+            node_id = name_item.data(Qt.UserRole)
+            if node_id:
+                filepath = os.path.join("notes", f"{node_id}.md")
+                if os.path.exists(filepath):
+                    post = frontmatter.load(filepath)
+                    if int(post.metadata.get("progress", 1)) == 5:
+                        tasks.append({"name": name_item.text(), "actual": int(post.metadata.get("actual", 0))})
+            if name_item.hasChildren(): tasks.extend(self.get_completed_tasks(name_item))
+        return tasks
 
     def load_config(self):
-        self.model.blockSignals(True)
-        self.model.removeRows(0, self.model.rowCount())
+        self.model.blockSignals(True); self.model.removeRows(0, self.model.rowCount())
         if os.path.exists("tree_config.json") and os.path.getsize("tree_config.json") > 0:
             with open("tree_config.json", "r", encoding="utf-8") as f:
-                try:
-                    data = json.load(f)
-                    self.import_nodes(data, self.model.invisibleRootItem())
+                try: self.import_nodes(json.load(f), self.model.invisibleRootItem())
                 except: pass
         self.model.blockSignals(False)
 
@@ -454,12 +464,12 @@ class FLTMainWindow(QMainWindow):
             est, act, prog = "25", "0", "1"
             if os.path.exists(filepath):
                 p = frontmatter.load(filepath)
-                est = str(p.metadata.get("estimated", "25"))
-                act = str(p.metadata.get("actual", "0"))
-                prog = str(p.metadata.get("progress", "1"))
+                est, act, prog = str(p.metadata.get("estimated", "25")), str(p.metadata.get("actual", "0")), str(p.metadata.get("progress", "1"))
             name_item = QStandardItem(node["text"]); name_item.setData(node_id, Qt.UserRole)
-            est_item = QStandardItem(est); act_item = QStandardItem(act); prog_item = QStandardItem(prog)
-            parent_item.appendRow([name_item, est_item, act_item, prog_item])
+            name_item.setFlags(name_item.flags() | Qt.ItemIsEditable)
+            items = [name_item, QStandardItem(est), QStandardItem(act), QStandardItem(prog)]
+            for it in items[1:]: it.setFlags(it.flags() | Qt.ItemIsEditable)
+            parent_item.appendRow(items)
             if "children" in node: self.import_nodes(node["children"], name_item)
 
     def save_config(self, *args):
