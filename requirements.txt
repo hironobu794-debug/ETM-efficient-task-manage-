@@ -1,0 +1,5 @@
+PySide6
+python-frontmatter
+markdown
+reportlab
+pdfminer.six # 日本語対応フォントのため
